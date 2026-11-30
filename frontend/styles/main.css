@@ -8,7 +8,9 @@
     --color-white: #F5F5F5;
     --color-black: #000000;
     /* gaps & sizes */
+    /* gaps & sizes */
     --gap-around: 40px;
+    --gap-teaser: 14px; /* spacing between project tiles */
     /* fonts */
     --font-h1: normal 64px/120% serif;
     --font-main: Georgia, serif;
@@ -135,7 +137,7 @@
     }
     & > .grid {
         column-count: 2;
-        column-gap: var(--gap-around);
+        column-gap: var(--gap-teaser);
     }
 }
 
@@ -145,7 +147,7 @@
     position: relative;
     border: 1px solid var(--color-white);
     padding: 22px 10px;
-    margin-bottom: var(--gap-around);
+    margin-bottom: var(--gap-teaser);
     break-inside: avoid;
     text-decoration: none;
     color: var(--color-white);
