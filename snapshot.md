@@ -821,6 +821,43 @@ document.addEventListener('DOMContentLoaded', () => {
             history.back();
         }
     });
+});
+
+// -> Mobile menu (hamburger): open/close overlay, lock page scroll
+document.addEventListener('DOMContentLoaded', () => {
+    const toggle = document.querySelector('[data-menu-toggle]');
+    const menu = document.getElementById('mobile-menu');
+    if (!toggle || !menu) return;
+
+    const root = document.documentElement;
+
+    const setOpen = (open) => {
+        root.classList.toggle('menu-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Menü schliessen' : 'Menü öffnen');
+    };
+
+    toggle.addEventListener('click', () => {
+        setOpen(!root.classList.contains('menu-open'));
+    });
+
+    // Close after clicking a link (anchor links like /#work stay on the same page)
+    menu.addEventListener('click', (event) => {
+        if (event.target.closest('a')) setOpen(false);
+    });
+
+    // Close with Escape and return focus to the button
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && root.classList.contains('menu-open')) {
+            setOpen(false);
+            toggle.focus();
+        }
+    });
+
+    // Close automatically when resizing to desktop (must match the md breakpoint)
+    window.matchMedia('(min-width: 769px)').addEventListener('change', (event) => {
+        if (event.matches) setOpen(false);
+    });
 });```
 
 ## ./frontend/styles/_about.css
@@ -1116,10 +1153,107 @@ img {
             a {
                 text-decoration: none;
                 color: var(--color-white);
+                white-space: nowrap; /* NEW: "selected work" never breaks into two lines */
             }
         }
     }
 }
+
+/* Hamburger button (hidden on desktop, shown in md breakpoint) */
+.menu-toggle {
+    display: none;
+    position: relative;
+    width: 24px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-white);
+    cursor: pointer;
+
+    /* middle bar + ::before (top) + ::after (bottom) */
+    .menu-toggle-bars,
+    .menu-toggle-bars::before,
+    .menu-toggle-bars::after {
+        position: absolute;
+        left: 0;
+        display: block;
+        width: 100%;
+        height: 2px;
+        background: currentColor;
+        transition: transform .25s ease, background-color .25s ease;
+    }
+    .menu-toggle-bars { top: 50%; margin-top: -1px; }
+    .menu-toggle-bars::before { content: ""; top: -7px; }
+    .menu-toggle-bars::after  { content: ""; top: 7px; }
+}
+
+/* Open state: hamburger turns into an X */
+.menu-open .menu-toggle {
+    .menu-toggle-bars { background-color: transparent; }
+    .menu-toggle-bars::before { transform: translateY(7px) rotate(45deg); }
+    .menu-toggle-bars::after  { transform: translateY(-7px) rotate(-45deg); }
+}
+
+/* Styling of Mobile Menu (overlay) */
+[data-layout="mobile-menu"] {
+    --font-mobile-nav: bold 26px/1.2 var(--font-main);
+    --font-mobile-footer: bold 13px/1.3 var(--font-main);
+
+    display: none; /* only rendered in md breakpoint */
+    position: fixed;
+    inset: 0;
+    z-index: 99; /* below the sticky header (100), so brand + X stay visible */
+    background-color: var(--color-black);
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 120px var(--gap-around) 80px;
+
+    /* closed: invisible and not focusable */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s ease, visibility .25s ease;
+
+    a {
+        color: var(--color-white);
+        text-decoration: none;
+    }
+
+    .mobile-nav {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 24px;
+        font: var(--font-mobile-nav);
+        text-align: center;
+    }
+
+    .mobile-menu-footer {
+        position: absolute;
+        left: var(--gap-around);
+        right: var(--gap-around);
+        bottom: 32px;
+        font: var(--font-mobile-footer);
+        text-align: center;
+
+        /* separator " | " between copyright and each social link */
+        & > * + *::before {
+            content: "|";
+            margin: 0 .4em;
+        }
+    }
+}
+
+.menu-open [data-layout="mobile-menu"] {
+    opacity: 1;
+    visibility: visible;
+}
+
+/* prevent page scrolling behind the open menu */
+html.menu-open { overflow: hidden; }
+
 
 /* Styling of Footer*/
 [data-layout="footer"] {
@@ -1214,7 +1348,7 @@ img {
     }
 }
 
-/* Styling of all available teaser components. */
+/* Styling of teaser projects */
 [data-teaser="project"] {
     display: block;
     position: relative;
@@ -1222,30 +1356,57 @@ img {
     padding: 22px 10px;
     text-decoration: none;
     color: var(--color-white);
+    font: var(--font-small);
     &[hidden] { display: none; }
-    & > .image {
+
+    .image {
         display: block;
         width: 100%;
         height: auto;
     }
-    & > .label {
-        position: absolute;
-        font: var(--font-small);
-        .number { margin-right: 10px; }
-    }
-    & > .label-title { top: 5px; left: 8px; }
-    & > .label-type  { top: 5px; right: 8px; }
-    & > .label-date  { bottom: 5px; right: 8px; }
 
-    /* Status as pill, top right below the project type, overlapping the image */
-    & > .label-status {
-        top: 24px;
+    .teaser-head {
+        position: absolute;
+        top: 5px;
+        left: 8px;
         right: 8px;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        pointer-events: none;
+    }
+    .label-title {
+        display: flex;
+        min-width: 0;
+        .number {
+            flex-shrink: 0;
+            margin-right: 10px;
+        }
+    }
+
+    .head-right {
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 5px;
+    }
+    .label-type { white-space: nowrap; }
+
+    .label-status {
         border: 1px solid var(--color-white);
         border-radius: 999px;
         padding: 3px 10px;
-        background: var(--color-black); /* keeps the text readable on top of the image */
-        z-index: 1;
+        background: var(--color-black);
+        white-space: nowrap;
+    }
+
+    .label-date {
+        position: absolute;
+        bottom: 5px;
+        right: 8px;
     }
 }
 
@@ -1261,17 +1422,6 @@ img {
 @media (max-width: 1024px) {}
 
 /* BREAKPOINT: md */
-@media (max-width: 768px) {}
-
-/* BREAKPOINT: sm */
-@media (max-width: 640px) {}
-
-/* BREAKPOINT: xs */
-@media (max-width: 425px) {}
-
-/* BREAKPOINT: xxs */
-@media (max-width: 400px) {}
-
 @media (max-width: 768px) {
     :root {
         --header-pad-top: 20px;
@@ -1279,11 +1429,17 @@ img {
         --header-fade: 24px;
     }
 
+    /* Brand and nav stack instead of squeezing each other */
+    [data-layout="header"] {
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        .nav-container .nav { gap: 16px; }
+    }
+
     [data-module="all_projects"],
     [data-module="selected_projects"] {
         grid-template-columns: 1fr;
         & > .intro { position: static; }
-        & > .grid { column-count: 1; } /* grid uses CSS columns, not CSS grid */
     }
 
     [data-layout="footer"] {
@@ -1291,7 +1447,33 @@ img {
         .footer-inner { grid-column: 1; }
     }
 }
-```
+
+/* BREAKPOINT: md */
+@media (max-width: 768px) {
+    :root {
+        --header-pad-top: 20px;
+        --header-pad-bottom: 16px;
+        --header-fade: 24px;
+        --font-header: normal 13px/1.3 var(--font-main);
+        --gap-around: 20px;
+    }
+
+    /* Desktop nav off, hamburger + overlay on */
+    [data-layout="header"] .nav-container { display: none; }
+    .menu-toggle { display: block; }
+    [data-layout="mobile-menu"] { display: flex; }
+
+    [data-module="all_projects"],
+    [data-module="selected_projects"] {
+        grid-template-columns: 1fr;
+        & > .intro { position: static; }
+    }
+
+    [data-layout="footer"] {
+        grid-template-columns: 1fr;
+        .footer-inner { grid-column: 1; }
+    }
+}```
 
 ## ./frontend/views/layout/footer.php
 ```
@@ -1332,20 +1514,49 @@ img {
 ```
 <?php
     $menu = get_menu_by_slug(slug: 'main');
+    $socials = get_globals_socials();
 ?>
 
 <header data-layout="header">
     <a class="brand" href="<?= esc_url(home_url('/')) ?>"><?= esc_html(get_bloginfo('name')) ?></a>
-    <nav class="nav-container">
+
+    <!-- Desktop navigation -->
+    <nav class="nav-container" aria-label="Hauptnavigation">
         <ul class="nav">
             <?php foreach ($menu as $item) : ?>
                 <li class="nav-item">
-                    <a target="<?= $item['target'] ?>" href="<?= $item['url'] ?>"><?= $item['title'] ?></a>
+                    <a target="<?= esc_attr($item['target']) ?>" href="<?= esc_url($item['url']) ?>"><?= esc_html($item['title']) ?></a>
                 </li>
             <?php endforeach; ?>
         </ul>
     </nav>
-</header>```
+
+    <!-- Hamburger button, only visible on mobile -->
+    <button type="button" class="menu-toggle" data-menu-toggle
+            aria-controls="mobile-menu" aria-expanded="false" aria-label="Menü öffnen">
+        <span class="menu-toggle-bars" aria-hidden="true"></span>
+    </button>
+</header>
+
+<!-- Mobile menu overlay (outside the header, so the header stays on top of it) -->
+<div class="mobile-menu" id="mobile-menu" data-layout="mobile-menu">
+    <nav aria-label="Hauptnavigation mobil">
+        <ul class="mobile-nav">
+            <?php foreach ($menu as $item) : ?>
+                <li>
+                    <a target="<?= esc_attr($item['target']) ?>" href="<?= esc_url($item['url']) ?>"><?= esc_html($item['title']) ?></a>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </nav>
+
+    <p class="mobile-menu-footer">
+        <span>© elena fankhauser 2026</span>
+        <?php foreach ($socials as $item) : ?>
+            <a target="_blank" href="<?= esc_url($item['link']) ?>"><?= esc_html($item['title']) ?></a>
+        <?php endforeach; ?>
+    </p>
+</div>```
 
 ## ./frontend/views/modules/about.php
 ```
@@ -1537,12 +1748,22 @@ $project = $args['data'];
     <?php if ($project['thumbnail']) : ?>
         <img class="image" src="<?= esc_url($project['thumbnail']['src']) ?>" alt="<?= esc_attr($project['thumbnail']['alt']) ?>" loading="lazy">
     <?php endif; ?>
-    <span class="label label-title"><span class="number"><?= esc_html($project['number']) ?></span><?= esc_html($project['title']) ?></span>
-    <span class="label label-type"><?= esc_html($project['type']) ?></span>
-    <span class="label label-date"><?= esc_html($project['date']) ?></span>
-    <?php if (!empty($project['status'])) : ?>
-        <span class="label label-status"><?= esc_html($project['status']) ?></span>
-    <?php endif; ?>
+
+    <!-- Overlay on top of the image: title left, type + status right -->
+    <span class="teaser-head">
+        <span class="label-title">
+            <span class="number"><?= esc_html($project['number']) ?></span>
+            <span class="name"><?= esc_html($project['title']) ?></span>
+        </span>
+        <span class="head-right">
+            <span class="label-type"><?= esc_html($project['type']) ?></span>
+            <?php if (!empty($project['status'])) : ?>
+                <span class="label-status"><?= esc_html($project['status']) ?></span>
+            <?php endif; ?>
+        </span>
+    </span>
+
+    <span class="label-date"><?= esc_html($project['date']) ?></span>
 </a>```
 
 ## ./functions.php

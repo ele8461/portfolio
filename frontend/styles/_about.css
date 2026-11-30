@@ -88,7 +88,29 @@
         grid-template-columns: 1fr;
         min-height: 0;
         & > .intro { position: static; }
-        .images { width: 100%; }
-        .image-item { width: 80%; }
+
+        /* Images side by side, small, no overlap */
+        .images {
+            grid-template-columns: 1fr 1fr;
+            gap: var(--gap-teaser);
+            width: 100%;
+            max-width: 420px;
+            margin-inline: auto;
+        }
+
+        .image-item {
+            grid-area: auto;
+            width: 100%;
+            justify-self: stretch;
+            padding: 18px 6px;
+
+            &:first-child { margin-top: 0; }
+            &:last-child  { justify-self: stretch; }
+
+            .date {
+                right: 6px;
+                bottom: 3px;
+            }
+        }
     }
 }
