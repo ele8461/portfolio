@@ -71,3 +71,40 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// -> Mobile menu (hamburger): open/close overlay, lock page scroll
+document.addEventListener('DOMContentLoaded', () => {
+    const toggle = document.querySelector('[data-menu-toggle]');
+    const menu = document.getElementById('mobile-menu');
+    if (!toggle || !menu) return;
+
+    const root = document.documentElement;
+
+    const setOpen = (open) => {
+        root.classList.toggle('menu-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Menü schliessen' : 'Menü öffnen');
+    };
+
+    toggle.addEventListener('click', () => {
+        setOpen(!root.classList.contains('menu-open'));
+    });
+
+    // Close after clicking a link (anchor links like /#work stay on the same page)
+    menu.addEventListener('click', (event) => {
+        if (event.target.closest('a')) setOpen(false);
+    });
+
+    // Close with Escape and return focus to the button
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && root.classList.contains('menu-open')) {
+            setOpen(false);
+            toggle.focus();
+        }
+    });
+
+    // Close automatically when resizing to desktop (must match the md breakpoint)
+    window.matchMedia('(min-width: 769px)').addEventListener('change', (event) => {
+        if (event.matches) setOpen(false);
+    });
+});

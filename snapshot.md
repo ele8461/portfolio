@@ -100,9 +100,6 @@ Container::make('post_meta', 'Projekt')
     ->where('post_type', '=', 'project')
     ->add_fields([
         Field::make('text', 'subtitle', 'Untertitel'),
-        Field::make('text', 'project-id', 'Projekt-Nummer')
-            ->set_attribute('type', 'number')
-            ->set_required(true),
         //Media
         Field::make('select', 'media_type', 'Media-Art')
             ->add_options([
@@ -288,10 +285,9 @@ function get_project_by_id (int $id): array {
 }
 
 // -> Leichte Variante fürs Thumbnail-Raster
-function get_project_teaser (int $id): array {
+function get_project_teaser (int $id, int $number = 0): array {
     $thumbnail_id = carbon_get_post_meta($id, 'thumbnail');
     $date = (string) carbon_get_post_meta($id, 'date');
-    $number = (int) carbon_get_post_meta($id, 'project-id');
     $types = wp_get_post_terms($id, 'project_category', ['fields' => 'names']);
     $categories = wp_get_post_terms($id, 'main_category', ['fields' => 'slugs']);
     $statuses = wp_get_post_terms($id, 'status_category', ['fields' => 'names']); // NEU
@@ -308,29 +304,51 @@ function get_project_teaser (int $id): array {
     ];
 }
 
-// -> Alle Projekte, sortiert nach Projekt-Nummer.
-//    Optional: nur bestimmte IDs, in der im Backend gewählten Reihenfolge.
-function get_projects (array $ids = []): array {
-    $args = [
+// -> All published project IDs, newest first (by project date).
+//    This order is the single source of truth for the project numbers.
+function get_project_ids_ordered (): array {
+    static $ids = null; // cache per request (Work + Selected Work on the same page)
+    if ($ids !== null) {
+        return $ids;
+    }
+
+    $query = new WP_Query([
         'post_type' => 'project',
         'post_status' => 'publish',
         'posts_per_page' => -1,
         'fields' => 'ids',
-    ];
+        'no_found_rows' => true,
+        'meta_key' => '_date', // Carbon Fields stores Y-m-d, so string sorting works
+        'orderby' => [
+            'meta_value' => 'DESC',
+            'date' => 'DESC', // tie-breaker: same project date -> newer post first
+        ],
+    ]);
+
+    $ids = array_map('intval', $query->posts);
+    return $ids;
+}
+
+// -> Projects for the teaser grids, numbered by their position in the Work list.
+//    Optional: only certain IDs, in the order chosen in the backend (Selected Work).
+function get_projects (array $ids = []): array {
+    $ordered = get_project_ids_ordered();
+    $positions = array_flip($ordered); // id => index (0 = newest)
 
     if (!empty($ids)) {
-        // -> Ausgewählte Projekte: Reihenfolge der Auswahl beibehalten
-        $args['post__in'] = $ids;
-        $args['orderby'] = 'post__in';
+        // -> Keep backend order, drop unpublished/deleted projects
+        $ids = array_values(array_filter(
+            array_map('intval', $ids),
+            fn ($id) => isset($positions[$id])
+        ));
     } else {
-        // -> Alle Projekte: nach Projekt-Nummer
-        $args['meta_key'] = '_project-id'; // Carbon Fields speichert mit Unterstrich-Präfix
-        $args['orderby'] = 'meta_value_num';
-        $args['order'] = 'ASC';
+        $ids = $ordered;
     }
 
-    $query = new WP_Query($args);
-    return array_map('get_project_teaser', $query->posts);
+    return array_map(
+        fn ($id) => get_project_teaser($id, $positions[$id] + 1),
+        $ids
+    );
 }
 
 // -> Filter-Buttons (Taxonomie main_category)
@@ -731,26 +749,41 @@ add_action('init', function () {
 
 ## ./frontend/scripts/main.js
 ```
-// -> Work-Filter (main_category), ohne Seiten-Reload
+// -> Work filter (main_category) without page reload; active filter is stored in the URL (?filter=audio)
 document.addEventListener('DOMContentLoaded', () => {
     const buttons = document.querySelectorAll('[data-filter]');
-    const teasers = document.querySelectorAll('[data-teaser="project"]');
+    // Only filter teasers inside the Work module, not Selected Work
+    const teasers = document.querySelectorAll('[data-module="all_projects"] [data-teaser="project"]');
     if (!buttons.length) return;
+
+    const applyFilter = (filter) => {
+        buttons.forEach((b) => {
+            const active = b.dataset.filter === filter;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+        });
+        teasers.forEach((teaser) => {
+            const categories = (teaser.dataset.categories || '').split(' ').filter(Boolean);
+            teaser.hidden = !(filter === 'all' || categories.includes(filter));
+        });
+    };
+
+    // Restore filter from URL on page load
+    const initial = new URLSearchParams(location.search).get('filter');
+    if (initial && [...buttons].some((b) => b.dataset.filter === initial)) {
+        applyFilter(initial);
+    }
 
     buttons.forEach((button) => {
         button.addEventListener('click', () => {
             const filter = button.dataset.filter;
+            applyFilter(filter);
 
-            buttons.forEach((b) => {
-                const active = b === button;
-                b.classList.toggle('is-active', active);
-                b.setAttribute('aria-pressed', String(active));
-            });
-
-            teasers.forEach((teaser) => {
-                const categories = teaser.dataset.categories.split(' ').filter(Boolean);
-                teaser.hidden = !(filter === 'all' || categories.includes(filter));
-            });
+            // Write filter into URL without reload, so "back" and the stored origin keep it
+            const url = new URL(location.href);
+            if (filter === 'all') url.searchParams.delete('filter');
+            else url.searchParams.set('filter', filter);
+            history.replaceState(history.state, '', url);
         });
     });
 });
@@ -765,14 +798,29 @@ document.addEventListener('click', (event) => {
     } catch (e) {}
 });
 
-// -> Zurück-Pfeil auf der Projektseite auf die gemerkte Stelle setzen
+// -> Back arrow on the project page: go back to exactly where the user came from
 document.addEventListener('DOMContentLoaded', () => {
     const back = document.querySelector('[data-back]');
     if (!back) return;
+
+    // Fallback target (e.g. project opened directly via shared link)
     try {
         const origin = sessionStorage.getItem('project-origin');
         if (origin) back.href = origin;
     } catch (e) {}
+
+    back.addEventListener('click', (event) => {
+        let sameSite = false;
+        try {
+            sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin;
+        } catch (e) {}
+
+        // Came from this site: use browser history (keeps filter and scroll position)
+        if (sameSite && history.length > 1) {
+            event.preventDefault();
+            history.back();
+        }
+    });
 });```
 
 ## ./frontend/styles/_about.css
@@ -785,6 +833,8 @@ document.addEventListener('DOMContentLoaded', () => {
     grid-template-columns: 1fr 2fr;
     gap: var(--gap-around);
     padding: var(--gap-around);
+    min-height: calc(100svh - 100px); /* one desktop screen minus sticky header */
+    align-items: center;
 
     & > .intro {
         align-self: start;
@@ -798,22 +848,29 @@ document.addEventListener('DOMContentLoaded', () => {
     & > .content {
         display: flex;
         flex-direction: column;
-        gap: 60px;
+        gap: 32px;
     }
 
-    /* Zwei überlappende Bilder: beide in derselben Grid-Zelle */
+     /* Two overlapping photos */
     .images {
         display: grid;
+        width: min(100%, 95vh);
+        margin-inline: auto; /* center the image block within the content column */
     }
+
     .image-item {
         grid-area: 1 / 1;
+        align-self: start; /* prevent stretching to the row height, keeps the offset visible */
         position: relative;
-        width: 55%;
+        width: 52%;
         border: 1px solid var(--color-white);
+        padding: 22px 10px;
+        background: transparent;
 
         &:first-child {
             justify-self: start;
-            margin-top: 6.5%; /* Bild 1 sitzt etwas tiefer */
+            margin-top: 6.5%; /* image 1 sits lower */
+            z-index: 1;
         }
         &:last-child {
             justify-self: end;
@@ -822,14 +879,15 @@ document.addEventListener('DOMContentLoaded', () => {
         img {
             display: block;
             width: 100%;
+            height: auto;
             aspect-ratio: 16 / 9;
             object-fit: cover;
         }
         .date {
             position: absolute;
-            right: 10px;
+            right: 8px;
             bottom: 5px;
-            font: var(--font-filter);
+            font: var(--font-small);
         }
     }
 
@@ -855,8 +913,10 @@ document.addEventListener('DOMContentLoaded', () => {
 @media (max-width: 768px) {
     [data-module="about"] {
         grid-template-columns: 1fr;
+        min-height: 0;
         & > .intro { position: static; }
-        .image-item { width: 75%; }
+        .images { width: 100%; }
+        .image-item { width: 80%; }
     }
 }```
 
@@ -996,7 +1056,10 @@ img {
     /* gaps & sizes */
     /* gaps & sizes */
     --gap-around: 40px;
-    --gap-teaser: 14px; /* spacing between project tiles */
+    --gap-teaser: 14px;
+    --header-pad-top: 32px;
+    --header-pad-bottom: 28px;
+    --header-fade: 40px;
     /* fonts */
     --font-h1: normal 64px/120% serif;
     --font-main: Georgia, serif;
@@ -1010,22 +1073,44 @@ img {
     a { color: inherit; }
 }
 
-/* Styling of all available layout components. */
+/* Styling of Header */
 [data-layout="header"] {
-    padding: var(--gap-around);
+    padding: var(--header-pad-top) var(--gap-around) var(--header-pad-bottom);
     background-color: var(--color-black);
     position: sticky;
-    top: 0;
+    /* stays below the WP admin bar when logged in */
+    top: var(--wp-admin--admin-bar--height, 0px);
     z-index: 100;
     display: flex;
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
+
+    /* soft gradient below the header, so content fades out instead of being cut */
+    &::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 100%;
+        height: var(--header-fade);
+        background: linear-gradient(to bottom, var(--color-black), transparent);
+        pointer-events: none;
+    }
+
+    /* site title */
+    .brand,
+    .brand a {
+        text-decoration: none;
+        color: var(--color-white);
+    }
+
     .nav-container {
         .nav {
             list-style: none;
             display: flex;
-            flex-direction: row; justify-content: flex-end;
+            flex-direction: row;
+            justify-content: flex-end;
             align-self: center;
             gap: 20px;
             a {
@@ -1036,8 +1121,8 @@ img {
     }
 }
 
+/* Styling of Footer*/
 [data-layout="footer"] {
-    /* same grid as the project modules: footer sits under the project column */
     display: grid;
     grid-template-columns: 1fr 2fr;
     gap: var(--gap-around);
@@ -1084,7 +1169,7 @@ img {
     overflow: clip;
     position: relative;
     width: 100%;
-    scroll-margin-top: 100px;
+    scroll-margin-top: 130px;
 }
 
 [data-module="all_projects"],
@@ -1122,8 +1207,10 @@ img {
         }
     }
     & > .grid {
-        column-count: 2;
-        column-gap: var(--gap-teaser);
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--gap-teaser);
+        align-items: start;
     }
 }
 
@@ -1133,8 +1220,6 @@ img {
     position: relative;
     border: 1px solid var(--color-white);
     padding: 22px 10px;
-    margin-bottom: var(--gap-teaser);
-    break-inside: avoid;
     text-decoration: none;
     color: var(--color-white);
     &[hidden] { display: none; }
@@ -1188,15 +1273,22 @@ img {
 @media (max-width: 400px) {}
 
 @media (max-width: 768px) {
+    :root {
+        --header-pad-top: 20px;
+        --header-pad-bottom: 16px;
+        --header-fade: 24px;
+    }
+
     [data-module="all_projects"],
     [data-module="selected_projects"] {
         grid-template-columns: 1fr;
         & > .intro { position: static; }
-        & > .grid { column-count: 1; }
+        & > .grid { column-count: 1; } /* grid uses CSS columns, not CSS grid */
+    }
+
     [data-layout="footer"] {
         grid-template-columns: 1fr;
         .footer-inner { grid-column: 1; }
-    }
     }
 }
 ```
@@ -1243,7 +1335,7 @@ img {
 ?>
 
 <header data-layout="header">
-    <p class="brand"><?= esc_html(get_bloginfo('name')) ?></p>
+    <a class="brand" href="<?= esc_url(home_url('/')) ?>"><?= esc_html(get_bloginfo('name')) ?></a>
     <nav class="nav-container">
         <ul class="nav">
             <?php foreach ($menu as $item) : ?>
