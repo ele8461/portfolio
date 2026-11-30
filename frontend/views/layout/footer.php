@@ -4,23 +4,29 @@
 ?>
 
 <footer data-layout="footer">
-    <mark>© elena fankhauser 2026</mark>
-    <div class="socials">
-        <?php foreach ($socials as $item) : ?>
-            <a target="_blank" href="<?= $item['link'] ?>" aria-label="Link zu <?= $item['title'] ?>">
-                <?= $item['title'] ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
-    <nav class="nav-container">
-        <ul class="nav">
-            <?php foreach ($menu as $item) : ?>
-                <li class="nav-item">
-                    <a target="<?= $item['target'] ?>" href="<?= $item['url'] ?>">
-                        <?= $item['title'] ?>
+    <!-- Placed in the same column as the project grid -->
+    <div class="footer-inner">
+        <div class="footer-row">
+            <p class="copyright">© elena fankhauser 2026</p>
+            <div class="socials">
+                <?php foreach ($socials as $item) : ?>
+                    <a target="_blank" href="<?= esc_url($item['link']) ?>" aria-label="Link zu <?= esc_attr($item['title']) ?>">
+                        <?= esc_html($item['title']) ?>
                     </a>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    </nav>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <nav class="nav-container">
+            <ul class="nav">
+                <?php foreach ($menu as $item) : ?>
+                    <li class="nav-item">
+                        <a target="<?= esc_attr($item['target']) ?>" href="<?= esc_url($item['url']) ?>">
+                            <?= esc_html($item['title']) ?>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+    </div>
 </footer>

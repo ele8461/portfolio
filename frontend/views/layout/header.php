@@ -3,7 +3,7 @@
 ?>
 
 <header data-layout="header">
-    <mark>elena fankhauser | writer & filmmaker</mark>
+    <p class="brand"><?= esc_html(get_bloginfo('name')) ?></p>
     <nav class="nav-container">
         <ul class="nav">
             <?php foreach ($menu as $item) : ?>
