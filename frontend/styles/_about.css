@@ -6,6 +6,8 @@
     grid-template-columns: 1fr 2fr;
     gap: var(--gap-around);
     padding: var(--gap-around);
+    min-height: calc(100svh - 100px); /* one desktop screen minus sticky header */
+    align-items: center;
 
     & > .intro {
         align-self: start;
@@ -19,22 +21,29 @@
     & > .content {
         display: flex;
         flex-direction: column;
-        gap: 60px;
+        gap: 32px;
     }
 
-    /* Zwei überlappende Bilder: beide in derselben Grid-Zelle */
+     /* Two overlapping photos */
     .images {
         display: grid;
+        width: min(100%, 95vh);
+        margin-inline: auto; /* center the image block within the content column */
     }
+
     .image-item {
         grid-area: 1 / 1;
+        align-self: start; /* prevent stretching to the row height, keeps the offset visible */
         position: relative;
-        width: 55%;
+        width: 52%;
         border: 1px solid var(--color-white);
+        padding: 22px 10px;
+        background: transparent;
 
         &:first-child {
             justify-self: start;
-            margin-top: 6.5%; /* Bild 1 sitzt etwas tiefer */
+            margin-top: 6.5%; /* image 1 sits lower */
+            z-index: 1;
         }
         &:last-child {
             justify-self: end;
@@ -43,14 +52,15 @@
         img {
             display: block;
             width: 100%;
+            height: auto;
             aspect-ratio: 16 / 9;
             object-fit: cover;
         }
         .date {
             position: absolute;
-            right: 10px;
+            right: 8px;
             bottom: 5px;
-            font: var(--font-filter);
+            font: var(--font-small);
         }
     }
 
@@ -76,7 +86,9 @@
 @media (max-width: 768px) {
     [data-module="about"] {
         grid-template-columns: 1fr;
+        min-height: 0;
         & > .intro { position: static; }
-        .image-item { width: 75%; }
+        .images { width: 100%; }
+        .image-item { width: 80%; }
     }
 }
