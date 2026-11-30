@@ -994,7 +994,9 @@ img {
     --color-white: #F5F5F5;
     --color-black: #000000;
     /* gaps & sizes */
+    /* gaps & sizes */
     --gap-around: 40px;
+    --gap-teaser: 14px; /* spacing between project tiles */
     /* fonts */
     --font-h1: normal 64px/120% serif;
     --font-main: Georgia, serif;
@@ -1035,20 +1037,39 @@ img {
 }
 
 [data-layout="footer"] {
-    padding: var(--gap-around);
+    /* same grid as the project modules: footer sits under the project column */
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--gap-around);
+    padding: 0 var(--gap-around) 20px;
     background-color: var(--color-black);
-    .nav-container {
-        .nav {
-            list-style: none;
-            display: flex;
-            flex-direction: row; justify-content: flex-end;
-            align-self: center;
-            gap: 20px;
-            a {
-                text-decoration: none;
-                color: var(--color-white);
-            }
-        }
+    font: normal 14px/1.3 var(--font-main);
+
+    a {
+        text-decoration: none;
+        color: var(--color-white);
+    }
+
+    .footer-inner {
+        grid-column: 2;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+    }
+
+    .footer-row,
+    .socials,
+    .nav {
+        display: flex;
+        gap: 12px;
+    }
+
+    .footer-row { gap: 20px; }
+
+    .nav {
+        list-style: none;
+        font-size: 11px;
     }
 }
 
@@ -1102,7 +1123,7 @@ img {
     }
     & > .grid {
         column-count: 2;
-        column-gap: var(--gap-around);
+        column-gap: var(--gap-teaser);
     }
 }
 
@@ -1112,7 +1133,7 @@ img {
     position: relative;
     border: 1px solid var(--color-white);
     padding: 22px 10px;
-    margin-bottom: var(--gap-around);
+    margin-bottom: var(--gap-teaser);
     break-inside: avoid;
     text-decoration: none;
     color: var(--color-white);
@@ -1130,8 +1151,17 @@ img {
     & > .label-title { top: 5px; left: 8px; }
     & > .label-type  { top: 5px; right: 8px; }
     & > .label-date  { bottom: 5px; right: 8px; }
-    & > .label-title  { top: 5px; left: 8px; }
-    & > .label-status { bottom: 5px; left: 8px; }
+
+    /* Status as pill, top right below the project type, overlapping the image */
+    & > .label-status {
+        top: 24px;
+        right: 8px;
+        border: 1px solid var(--color-white);
+        border-radius: 999px;
+        padding: 3px 10px;
+        background: var(--color-black); /* keeps the text readable on top of the image */
+        z-index: 1;
+    }
 }
 
 /* Styling of utility classes, can be added anywhere in the project. */
@@ -1163,6 +1193,10 @@ img {
         grid-template-columns: 1fr;
         & > .intro { position: static; }
         & > .grid { column-count: 1; }
+    [data-layout="footer"] {
+        grid-template-columns: 1fr;
+        .footer-inner { grid-column: 1; }
+    }
     }
 }
 ```
@@ -1175,25 +1209,31 @@ img {
 ?>
 
 <footer data-layout="footer">
-    <mark>© elena fankhauser 2026</mark>
-    <div class="socials">
-        <?php foreach ($socials as $item) : ?>
-            <a target="_blank" href="<?= $item['link'] ?>" aria-label="Link zu <?= $item['title'] ?>">
-                <?= $item['title'] ?>
-            </a>
-        <?php endforeach; ?>
-    </div>
-    <nav class="nav-container">
-        <ul class="nav">
-            <?php foreach ($menu as $item) : ?>
-                <li class="nav-item">
-                    <a target="<?= $item['target'] ?>" href="<?= $item['url'] ?>">
-                        <?= $item['title'] ?>
+    <!-- Placed in the same column as the project grid -->
+    <div class="footer-inner">
+        <div class="footer-row">
+            <p class="copyright">© elena fankhauser 2026</p>
+            <div class="socials">
+                <?php foreach ($socials as $item) : ?>
+                    <a target="_blank" href="<?= esc_url($item['link']) ?>" aria-label="Link zu <?= esc_attr($item['title']) ?>">
+                        <?= esc_html($item['title']) ?>
                     </a>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    </nav>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <nav class="nav-container">
+            <ul class="nav">
+                <?php foreach ($menu as $item) : ?>
+                    <li class="nav-item">
+                        <a target="<?= esc_attr($item['target']) ?>" href="<?= esc_url($item['url']) ?>">
+                            <?= esc_html($item['title']) ?>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+    </div>
 </footer>```
 
 ## ./frontend/views/layout/header.php
@@ -1203,7 +1243,7 @@ img {
 ?>
 
 <header data-layout="header">
-    <mark>elena fankhauser | writer & filmmaker</mark>
+    <p class="brand"><?= esc_html(get_bloginfo('name')) ?></p>
     <nav class="nav-container">
         <ul class="nav">
             <?php foreach ($menu as $item) : ?>
@@ -1273,28 +1313,6 @@ $data = $args['data'];
 
 <section data-module="all_projects" id="work">
     <div class="intro">
-        <h1 class="title"><?= esc_html($data['title']) ?></h1>
-        <ul class="filters">
-            <li><button type="button" class="filter is-active" data-filter="all" aria-pressed="true">all</button></li>
-            <?php foreach ($data['filters'] as $filter) : ?>
-                <li>
-                    <button type="button" class="filter" data-filter="<?= esc_attr($filter['slug']) ?>" aria-pressed="false">
-                        <?= esc_html($filter['name']) ?>
-                    </button>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    </div>
-
-    <div class="grid">
-        <?php foreach ($data['projects'] as $project) : ?>
-            <?php get_template_part('frontend/views/teaser/project', null, ['data' => $project]); ?>
-        <?php endforeach; ?>
-    </div>
-</section>
-
-<section data-module="selected_projects" id="selected-work">
-        <div class="intro">
         <h1 class="title"><?= esc_html($data['title']) ?></h1>
         <ul class="filters">
             <li><button type="button" class="filter is-active" data-filter="all" aria-pressed="true">all</button></li>
