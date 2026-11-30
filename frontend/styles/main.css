@@ -49,8 +49,11 @@
 }
 
 [data-layout="footer"] {
-    padding: var(--gap-around);
+    padding: 12px var(--gap-around);
     background-color: var(--color-black);
+    position: sticky;
+    bottom: 0;
+    z-index: 100;
     .nav-container {
         .nav {
             list-style: none;
