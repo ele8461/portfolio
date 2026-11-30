@@ -952,8 +952,30 @@ document.addEventListener('DOMContentLoaded', () => {
         grid-template-columns: 1fr;
         min-height: 0;
         & > .intro { position: static; }
-        .images { width: 100%; }
-        .image-item { width: 80%; }
+
+        /* Images side by side, small, no overlap */
+        .images {
+            grid-template-columns: 1fr 1fr;
+            gap: var(--gap-teaser);
+            width: 100%;
+            max-width: 420px;
+            margin-inline: auto;
+        }
+
+        .image-item {
+            grid-area: auto;
+            width: 100%;
+            justify-self: stretch;
+            padding: 18px 6px;
+
+            &:first-child { margin-top: 0; }
+            &:last-child  { justify-self: stretch; }
+
+            .date {
+                right: 6px;
+                bottom: 3px;
+            }
+        }
     }
 }```
 
@@ -1108,6 +1130,15 @@ img {
         font-family: var(--font-main);
     }
     a { color: inherit; }
+    body {
+        background-color: var(--color-black);
+        color: var(--color-white);
+        font-family: var(--font-main);
+        /* sticky footer: page is at least one screen high */
+        display: flex;
+        flex-direction: column;
+        min-height: calc(100svh - var(--wp-admin--admin-bar--height, 0px));
+    }
 }
 
 /* Styling of Header */
@@ -1258,6 +1289,7 @@ html.menu-open { overflow: hidden; }
 /* Styling of Footer*/
 [data-layout="footer"] {
     display: grid;
+    margin-top: auto; 
     grid-template-columns: 1fr 2fr;
     gap: var(--gap-around);
     padding: 0 var(--gap-around) 20px;
@@ -1353,7 +1385,7 @@ html.menu-open { overflow: hidden; }
     display: block;
     position: relative;
     border: 1px solid var(--color-white);
-    padding: 22px 10px;
+    padding: 22px 10px; /* fixed frame: image position never depends on title length */
     text-decoration: none;
     color: var(--color-white);
     font: var(--font-small);
@@ -1372,10 +1404,16 @@ html.menu-open { overflow: hidden; }
         right: 8px;
         z-index: 1;
         display: flex;
+        flex-direction: column;
+        gap: 5px;
+        pointer-events: none;
+    }
+
+    .head-row {
+        display: flex;
         justify-content: space-between;
         align-items: flex-start;
         gap: 12px;
-        pointer-events: none;
     }
     .label-title {
         display: flex;
@@ -1384,18 +1422,18 @@ html.menu-open { overflow: hidden; }
             flex-shrink: 0;
             margin-right: 10px;
         }
+        .name {
+            overflow-wrap: break-word;
+            hyphens: auto;
+        }
     }
-
-    .head-right {
+    .label-type {
         flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 5px;
+        white-space: nowrap;
     }
-    .label-type { white-space: nowrap; }
 
     .label-status {
+        align-self: flex-end;
         border: 1px solid var(--color-white);
         border-radius: 999px;
         padding: 3px 10px;
@@ -1427,34 +1465,6 @@ html.menu-open { overflow: hidden; }
         --header-pad-top: 20px;
         --header-pad-bottom: 16px;
         --header-fade: 24px;
-    }
-
-    /* Brand and nav stack instead of squeezing each other */
-    [data-layout="header"] {
-        flex-wrap: wrap;
-        gap: 8px 20px;
-        .nav-container .nav { gap: 16px; }
-    }
-
-    [data-module="all_projects"],
-    [data-module="selected_projects"] {
-        grid-template-columns: 1fr;
-        & > .intro { position: static; }
-    }
-
-    [data-layout="footer"] {
-        grid-template-columns: 1fr;
-        .footer-inner { grid-column: 1; }
-    }
-}
-
-/* BREAKPOINT: md */
-@media (max-width: 768px) {
-    :root {
-        --header-pad-top: 20px;
-        --header-pad-bottom: 16px;
-        --header-fade: 24px;
-        --font-header: normal 13px/1.3 var(--font-main);
         --gap-around: 20px;
     }
 
@@ -1473,7 +1483,26 @@ html.menu-open { overflow: hidden; }
         grid-template-columns: 1fr;
         .footer-inner { grid-column: 1; }
     }
-}```
+}
+
+/* BREAKPOINT: sm */
+@media (max-width: 640px) {
+    /* One teaser per row on phones */
+    [data-module="all_projects"] > .grid,
+    [data-module="selected_projects"] > .grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    [data-layout="header"] { top: 0; }
+}
+
+/* BREAKPOINT: xs */
+@media (max-width: 425px) {}
+
+/* BREAKPOINT: xxs */
+@media (max-width: 400px) {}```
 
 ## ./frontend/views/layout/footer.php
 ```
@@ -1749,18 +1778,20 @@ $project = $args['data'];
         <img class="image" src="<?= esc_url($project['thumbnail']['src']) ?>" alt="<?= esc_attr($project['thumbnail']['alt']) ?>" loading="lazy">
     <?php endif; ?>
 
-    <!-- Overlay on top of the image: title left, type + status right -->
+    <!-- Overlay on top of the image -->
     <span class="teaser-head">
-        <span class="label-title">
-            <span class="number"><?= esc_html($project['number']) ?></span>
-            <span class="name"><?= esc_html($project['title']) ?></span>
-        </span>
-        <span class="head-right">
+        <!-- Row 1: title left, type right -->
+        <span class="head-row">
+            <span class="label-title">
+                <span class="number"><?= esc_html($project['number']) ?></span>
+                <span class="name"><?= esc_html($project['title']) ?></span>
+            </span>
             <span class="label-type"><?= esc_html($project['type']) ?></span>
-            <?php if (!empty($project['status'])) : ?>
-                <span class="label-status"><?= esc_html($project['status']) ?></span>
-            <?php endif; ?>
         </span>
+        <!-- Row 2: status pill, pushed down by a multi-line title -->
+        <?php if (!empty($project['status'])) : ?>
+            <span class="label-status"><?= esc_html($project['status']) ?></span>
+        <?php endif; ?>
     </span>
 
     <span class="label-date"><?= esc_html($project['date']) ?></span>

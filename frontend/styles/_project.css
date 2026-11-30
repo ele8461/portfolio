@@ -1,6 +1,6 @@
 [data-page="project"] {
-    --font-project-title: bold 36px/1.1 var(--font-main);
-    --font-project-meta: bold 22px/1.3 var(--font-main);
+    --font-project-title: bold clamp(28px, 19.8px + 1.07vw, 36px)/1.1 var(--font-main);
+    --font-project-meta: bold clamp(18px, 13.9px + 0.54vw, 22px)/1.3 var(--font-main);
     --font-project-lead: bold 14px/1.35 var(--font-main);
     --font-project-credits: bold 11px/1.4 var(--font-main);
 
@@ -94,7 +94,6 @@
     [data-page="project"] {
         .back { position: static; display: inline-block; margin-bottom: 8px; }
         .project { width: 100%; margin-left: 0; }
-        .meta { font-size: 18px; }
         .gallery { grid-template-columns: repeat(2, 1fr); }
     }
 }
