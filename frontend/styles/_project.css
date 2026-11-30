@@ -5,12 +5,12 @@
     --font-project-credits: bold 11px/1.4 var(--font-main);
 
     position: relative;
-    padding: 0 var(--gap-around) 80px;
+    padding: var(--header-fade) var(--gap-around) 80px;
 
     /* Zurück-Pfeil in der linken Spalte */
     .back {
         position: absolute;
-        top: 0;
+        top: var(--header-fade);
         left: var(--gap-around);
         display: block;
         color: var(--color-white);

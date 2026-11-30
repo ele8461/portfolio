@@ -863,11 +863,10 @@ document.addEventListener('DOMContentLoaded', () => {
 ## ./frontend/styles/_about.css
 ```
 [data-module="about"] {
-    --font-about-bio: normal 20px/1.35 var(--font-main);
-    --font-about-small: normal 17px/1.3 var(--font-main);
-
+    --font-about-bio: normal clamp(17px, 13.9px + 0.4vw, 20px)/1.35 var(--font-main);
+    --font-about-small: normal clamp(15px, 12.9px + 0.27vw, 17px)/1.3 var(--font-main);
     display: grid;
-    grid-template-columns: 1fr 2fr;
+    grid-template-columns: var(--layout-cols);
     gap: var(--gap-around);
     padding: var(--gap-around);
     min-height: calc(100svh - 100px); /* one desktop screen minus sticky header */
@@ -982,8 +981,8 @@ document.addEventListener('DOMContentLoaded', () => {
 ## ./frontend/styles/_project.css
 ```
 [data-page="project"] {
-    --font-project-title: bold 36px/1.1 var(--font-main);
-    --font-project-meta: bold 22px/1.3 var(--font-main);
+    --font-project-title: bold clamp(28px, 19.8px + 1.07vw, 36px)/1.1 var(--font-main);
+    --font-project-meta: bold clamp(18px, 13.9px + 0.54vw, 22px)/1.3 var(--font-main);
     --font-project-lead: bold 14px/1.35 var(--font-main);
     --font-project-credits: bold 11px/1.4 var(--font-main);
 
@@ -1077,7 +1076,6 @@ document.addEventListener('DOMContentLoaded', () => {
     [data-page="project"] {
         .back { position: static; display: inline-block; margin-bottom: 8px; }
         .project { width: 100%; margin-left: 0; }
-        .meta { font-size: 18px; }
         .gallery { grid-template-columns: repeat(2, 1fr); }
     }
 }```
@@ -1113,17 +1111,17 @@ img {
     --color-white: #F5F5F5;
     --color-black: #000000;
     /* gaps & sizes */
-    /* gaps & sizes */
-    --gap-around: 40px;
+    --gap-around: clamp(24px, 7.5px + 2.14vw, 40px);
     --gap-teaser: 14px;
     --header-pad-top: 32px;
     --header-pad-bottom: 28px;
     --header-fade: 40px;
-    /* fonts */
-    --font-h1: normal 64px/120% serif;
+    --layout-cols: 1fr 2fr;
+    /* fonts */    
     --font-main: Georgia, serif;
+    --font-h1: normal clamp(40px, 15.3px + 3.22vw, 64px)/1.15 var(--font-main);
     --font-small: normal 12px/1.2 var(--font-main);
-    --font-filter: normal 18px/1 var(--font-main);
+    --font-filter: normal clamp(15px, 11.9px + 0.4vw, 18px)/1 var(--font-main);
     body {
         background-color: var(--color-black);
         color: var(--color-white);
@@ -1290,7 +1288,7 @@ html.menu-open { overflow: hidden; }
 [data-layout="footer"] {
     display: grid;
     margin-top: auto; 
-    grid-template-columns: 1fr 2fr;
+    grid-template-columns: var(--layout-cols);
     gap: var(--gap-around);
     padding: 0 var(--gap-around) 20px;
     background-color: var(--color-black);
@@ -1341,7 +1339,7 @@ html.menu-open { overflow: hidden; }
 [data-module="all_projects"],
 [data-module="selected_projects"] {
     display: grid;
-    grid-template-columns: 1fr 2fr;
+    grid-template-columns: var(--layout-cols);
     gap: var(--gap-around);
     padding: var(--gap-around);
     & > .intro {
@@ -1364,7 +1362,7 @@ html.menu-open { overflow: hidden; }
             background: transparent;
             border: 1px solid var(--color-white);
             border-radius: 999px;
-            padding: 8px 16px;
+            padding: .45em .9em; /* scales with the filter font size */
             cursor: pointer;
             &.is-active {
                 background: var(--color-white);
@@ -1454,10 +1452,30 @@ html.menu-open { overflow: hidden; }
 @media (max-width: 1514px) {}
 
 /* BREAKPOINT: xl */
-@media (max-width: 1280px) {}
+@media (max-width: 1280px) {
+    :root {
+        /* narrower intro column */
+        --layout-cols: 1fr 2.5fr;
+    }
+}
 
 /* BREAKPOINT: lg */
-@media (max-width: 1024px) {}
+@media (max-width: 1024px) {
+    :root {
+        --layout-cols: 1fr 3fr;
+    }
+
+    /* Work + Selected Work: title and filters on top, grid below */
+    [data-module="all_projects"],
+    [data-module="selected_projects"] {
+        grid-template-columns: 1fr;
+        & > .intro { position: static; }
+    }
+
+    [data-module="all_projects"] > .intro .filters {
+        gap: 8px;
+    }
+}
 
 /* BREAKPOINT: md */
 @media (max-width: 768px) {
@@ -1472,12 +1490,6 @@ html.menu-open { overflow: hidden; }
     [data-layout="header"] .nav-container { display: none; }
     .menu-toggle { display: block; }
     [data-layout="mobile-menu"] { display: flex; }
-
-    [data-module="all_projects"],
-    [data-module="selected_projects"] {
-        grid-template-columns: 1fr;
-        & > .intro { position: static; }
-    }
 
     [data-layout="footer"] {
         grid-template-columns: 1fr;
