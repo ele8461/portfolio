@@ -35,6 +35,10 @@
     flex-direction: row;
     justify-content: space-between;
     align-items: center;
+    .brand {
+        text-decoration: none;
+        color: var(--color-white);
+    }
     .nav-container {
         .nav {
             list-style: none;

@@ -3,7 +3,7 @@
 ?>
 
 <header data-layout="header">
-    <p class="brand"><?= esc_html(get_bloginfo('name')) ?></p>
+    <a class="brand" href="<?= esc_url(home_url('/')) ?>"><?= esc_html(get_bloginfo('name')) ?></a>
     <nav class="nav-container">
         <ul class="nav">
             <?php foreach ($menu as $item) : ?>
