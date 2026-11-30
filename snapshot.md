@@ -231,18 +231,59 @@ function get_globals_socials (): array {
 ## ./backend/getter/_project.php
 ```
 <?php
+// -> Namen aller Terms einer Taxonomie
+function get_term_names (int $id, string $taxonomy): array {
+    $names = wp_get_post_terms($id, $taxonomy, ['fields' => 'names']);
+    return is_wp_error($names) ? [] : $names;
+}
+
+// -> Media-Element der Projektseite (je nach gewählter Media-Art)
+function get_project_media (int $id): ?array {
+    $type = carbon_get_post_meta($id, 'media_type');
+    $thumbnail_id = (int) carbon_get_post_meta($id, 'thumbnail');
+    $poster = $thumbnail_id ? (string) wp_get_attachment_image_url($thumbnail_id, 'l') : '';
+
+    switch ($type) {
+        case 'link':
+            $url = carbon_get_post_meta($id, 'media_link');
+            $html = $url ? wp_oembed_get($url) : false;
+            return $html ? ['type' => 'link', 'html' => $html] : null;
+
+        case 'video':
+            $file = (int) carbon_get_post_meta($id, 'media_video');
+            $src = $file ? wp_get_attachment_url($file) : '';
+            return $src ? ['type' => 'video', 'src' => $src, 'poster' => $poster] : null;
+
+        case 'audio':
+            $file = (int) carbon_get_post_meta($id, 'media_audio');
+            $src = $file ? wp_get_attachment_url($file) : '';
+            return $src ? ['type' => 'audio', 'src' => $src, 'poster' => $poster] : null;
+
+        case 'image':
+            $file = (int) carbon_get_post_meta($id, 'media_image');
+            return $file ? ['type' => 'image', 'image' => get_media_by_id($file, 'l')] : null;
+    }
+    return null;
+}
+
 function get_project_by_id (int $id): array {
+    $date = (string) carbon_get_post_meta($id, 'date');
+    $gallery = carbon_get_post_meta($id, 'images');
+
     return [
         'title' => get_the_title($id),
         'subtitle' => carbon_get_post_meta($id, 'subtitle'),
-        'project-id' => carbon_get_post_meta($id, 'project-id'),
-        'date' => carbon_get_post_meta($id, 'date'),
-        'thumbnail' => carbon_get_post_meta($id, 'thumbnail'),
-        'project-upload' => carbon_get_post_meta($id, 'project-upload'),
+        'media' => get_project_media($id),
+        'project_categories' => get_term_names($id, 'project_category'),
+        'genre_categories' => get_term_names($id, 'genre_category'),
         'duration' => carbon_get_post_meta($id, 'duration'),
+        'year' => $date !== '' ? substr($date, 0, 4) : '',
         'lead' => carbon_get_post_meta($id, 'lead'),
         'credits' => carbon_get_post_meta($id, 'credits'),
-        'images' => carbon_get_post_meta($id, 'images'),
+        'images' => array_map(
+            fn ($image_id) => get_media_by_id($image_id, 'm'),
+            is_array($gallery) ? $gallery : []
+        ),
     ];
 }
 
@@ -253,13 +294,15 @@ function get_project_teaser (int $id): array {
     $number = (int) carbon_get_post_meta($id, 'project-id');
     $types = wp_get_post_terms($id, 'project_category', ['fields' => 'names']);
     $categories = wp_get_post_terms($id, 'main_category', ['fields' => 'slugs']);
+    $statuses = wp_get_post_terms($id, 'status_category', ['fields' => 'names']); // NEU
 
     return [
         'url' => get_permalink($id),
         'title' => get_the_title($id),
         'number' => str_pad((string) $number, 2, '0', STR_PAD_LEFT),
-        'date' => str_replace('-', '/', $date), // 2025-01-21 -> 2025/01/21
+        'date' => str_replace('-', '/', $date),
         'type' => !is_wp_error($types) && !empty($types) ? $types[0] : '',
+        'status' => !is_wp_error($statuses) && !empty($statuses) ? $statuses[0] : '', // NEU
         'main_categories' => is_wp_error($categories) ? [] : $categories,
         'thumbnail' => $thumbnail_id ? get_media_by_id($thumbnail_id, 'large') : null,
     ];
@@ -322,13 +365,6 @@ require_once __DIR__ . '/_project.php';
  * Diese globalen Funktionen sind nicht Wordpress-spezifisch.
  */
 
-// -> PHP-Daten in der Browser-Konsole anzeigen
-function js_log(mixed ...$content): void
-{
-    foreach ($content as $c) {
-        echo '<script>console.log(' . json_encode($c) . ')</script>';
-    }
-}
 
 // -> Details einer Mediendatei anhand der ID laden
 function get_media_by_id(int|string $id, string $size = 'm'): false|array
@@ -688,7 +724,6 @@ add_action('init', function () {
 
 ## ./footer.php
 ```
-<script src="<?php bloginfo('template_directory'); ?>/frontend/scripts/main.js" type="module"></script>
 <?php wp_footer(); ?>
 </body>
 </html>
@@ -718,6 +753,26 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     });
+});
+
+// -> Merken, von welchem Modul aus ein Projekt geöffnet wurde (Work / Selected Work)
+document.addEventListener('click', (event) => {
+    const teaser = event.target.closest('[data-teaser="project"]');
+    const module = teaser?.closest('[data-module]');
+    if (!module?.id) return;
+    try {
+        sessionStorage.setItem('project-origin', location.pathname + location.search + '#' + module.id);
+    } catch (e) {}
+});
+
+// -> Zurück-Pfeil auf der Projektseite auf die gemerkte Stelle setzen
+document.addEventListener('DOMContentLoaded', () => {
+    const back = document.querySelector('[data-back]');
+    if (!back) return;
+    try {
+        const origin = sessionStorage.getItem('project-origin');
+        if (origin) back.href = origin;
+    } catch (e) {}
 });```
 
 ## ./frontend/styles/_about.css
@@ -805,6 +860,109 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 }```
 
+## ./frontend/styles/_project.css
+```
+[data-page="project"] {
+    --font-project-title: bold 36px/1.1 var(--font-main);
+    --font-project-meta: bold 22px/1.3 var(--font-main);
+    --font-project-lead: bold 14px/1.35 var(--font-main);
+    --font-project-credits: bold 11px/1.4 var(--font-main);
+
+    position: relative;
+    padding: 0 var(--gap-around) 80px;
+
+    /* Zurück-Pfeil in der linken Spalte */
+    .back {
+        position: absolute;
+        top: 0;
+        left: var(--gap-around);
+        display: block;
+        color: var(--color-white);
+        line-height: 0;
+        padding: 10px 0;
+    }
+
+    .project {
+        width: 77%;
+        max-width: 1100px;
+        margin-left: 11.2%;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+    }
+
+    /* Media: Rahmen mit Innenabstand wie im Design */
+    .media {
+        border: 1px solid var(--color-white);
+        padding: 4% 3.5%;
+        margin-bottom: 8px;
+
+        video, img, iframe {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            border: 0;
+        }
+        video, img { object-fit: cover; background: var(--color-black); }
+        img { height: auto; }
+        audio { display: block; width: 100%; margin-top: 16px; }
+        /* Bild ohne festes 16:9 */
+        &.media-image img { aspect-ratio: auto; }
+        &.media-audio img { margin-bottom: 0; }
+    }
+
+    .title { font: var(--font-project-title); }
+
+    .subtitle {
+        font: var(--font-project-meta);
+        font-weight: normal;
+        margin-top: -16px;
+    }
+
+    /* project_category | genre_category | Länge | Jahr */
+    .meta {
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        font: var(--font-project-meta);
+        li + li::before {
+            content: "|";
+            margin: 0 .5em;
+        }
+    }
+
+    .lead { font: var(--font-project-lead); }
+    .credits { font: var(--font-project-credits); }
+    .lead p + p,
+    .credits p + p { margin-top: 1em; }
+
+    .gallery {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin-top: 24px;
+    }
+    .gallery-item {
+        border: 1px solid var(--color-white);
+        padding: 3px;
+        img {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            object-fit: cover;
+        }
+    }
+}
+
+@media (max-width: 768px) {
+    [data-page="project"] {
+        .back { position: static; display: inline-block; margin-bottom: 8px; }
+        .project { width: 100%; margin-left: 0; }
+        .meta { font-size: 18px; }
+        .gallery { grid-template-columns: repeat(2, 1fr); }
+    }
+}```
+
 ## ./frontend/styles/_resets.css
 ```
 * {
@@ -826,9 +984,9 @@ img {
 
 ## ./frontend/styles/main.css
 ```
-@import "_fonts.css";
 @import "_resets.css";
 @import "_about.css";
+@import "_project.css";
 
 /* Definition of base styles. */
 :root {
@@ -905,6 +1063,7 @@ img {
     overflow: clip;
     position: relative;
     width: 100%;
+    scroll-margin-top: 100px;
 }
 
 [data-module="all_projects"],
@@ -971,6 +1130,8 @@ img {
     & > .label-title { top: 5px; left: 8px; }
     & > .label-type  { top: 5px; right: 8px; }
     & > .label-date  { bottom: 5px; right: 8px; }
+    & > .label-title  { top: 5px; left: 8px; }
+    & > .label-status { bottom: 5px; left: 8px; }
 }
 
 /* Styling of utility classes, can be added anywhere in the project. */
@@ -1110,8 +1271,30 @@ $socials = get_globals_socials();
 $data = $args['data'];
 ?>
 
-<section data-module="all_projects">
+<section data-module="all_projects" id="work">
     <div class="intro">
+        <h1 class="title"><?= esc_html($data['title']) ?></h1>
+        <ul class="filters">
+            <li><button type="button" class="filter is-active" data-filter="all" aria-pressed="true">all</button></li>
+            <?php foreach ($data['filters'] as $filter) : ?>
+                <li>
+                    <button type="button" class="filter" data-filter="<?= esc_attr($filter['slug']) ?>" aria-pressed="false">
+                        <?= esc_html($filter['name']) ?>
+                    </button>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+
+    <div class="grid">
+        <?php foreach ($data['projects'] as $project) : ?>
+            <?php get_template_part('frontend/views/teaser/project', null, ['data' => $project]); ?>
+        <?php endforeach; ?>
+    </div>
+</section>
+
+<section data-module="selected_projects" id="selected-work">
+        <div class="intro">
         <h1 class="title"><?= esc_html($data['title']) ?></h1>
         <ul class="filters">
             <li><button type="button" class="filter is-active" data-filter="all" aria-pressed="true">all</button></li>
@@ -1161,35 +1344,76 @@ $data = $args['data'];
 ```
 <?php
 $project = get_project_by_id(get_the_ID());
+$media = $project['media'];
+
+// -> Meta-Zeile: leere Einträge fallen automatisch weg
+$meta = array_filter([
+    implode(', ', $project['project_categories']),
+    implode(', ', $project['genre_categories']),
+    $project['duration'],
+    $project['year'],
+]);
 ?>
 
-<article>
-    <h1><?= esc_html($project['title']) ?></h1>
-    <p><?= esc_html($project['subtitle']) ?></p>
-    <p><?= esc_html($project['date']) ?></p>
+<main data-page="project">
+    <!-- Standard: Work. Falls von Selected Work gekommen, setzt main.js den Link um -->
+    <a class="back" data-back href="<?= esc_url(home_url('/#work')) ?>" aria-label="Zurück">
+        <svg viewBox="0 0 40 12" width="40" height="12" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">
+            <path d="M40 6H1M6 1L1 6l5 5"/>
+        </svg>
+    </a>
 
-    <?php if ($project['thumbnail']): ?>
-        <?= wp_get_attachment_image($project['thumbnail'], 'large') ?>
-    <?php endif; ?>
+    <article class="project">
+        <?php if ($media) : ?>
+            <div class="media media-<?= esc_attr($media['type']) ?>">
+                <?php if ($media['type'] === 'link') : ?>
+                    <?= $media['html'] ?>
+                <?php elseif ($media['type'] === 'video') : ?>
+                    <video controls preload="metadata" playsinline
+                           src="<?= esc_url($media['src']) ?>"
+                           <?php if ($media['poster']) : ?>poster="<?= esc_url($media['poster']) ?>"<?php endif; ?>></video>
+                <?php elseif ($media['type'] === 'audio') : ?>
+                    <?php if ($media['poster']) : ?>
+                        <img src="<?= esc_url($media['poster']) ?>" alt="">
+                    <?php endif; ?>
+                    <audio controls preload="metadata" src="<?= esc_url($media['src']) ?>"></audio>
+                <?php elseif ($media['type'] === 'image') : ?>
+                    <img src="<?= esc_url($media['image']['src']) ?>" alt="<?= esc_attr($media['image']['alt']) ?>">
+                <?php endif; ?>
+            </div>
+        <?php endif; ?>
 
-    <?php if ($project['project-upload']): ?>
-        <div><?= $project['project-upload'] ?></div>
-    <?php endif; ?>
+        <h1 class="title"><?= esc_html($project['title']) ?></h1>
 
-    <?php if ($project['duration']): ?>
-        <p><?= esc_html($project['duration']) ?></p>
-    <?php endif; ?>
+        <?php if (!empty($project['subtitle'])) : ?>
+            <p class="subtitle"><?= esc_html($project['subtitle']) ?></p>
+        <?php endif; ?>
 
-    <div><?= apply_filters('the_content', $project['lead']) ?></div>
+        <?php if ($meta) : ?>
+            <ul class="meta">
+                <?php foreach ($meta as $item) : ?>
+                    <li><?= esc_html($item) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
 
-    <?php if ($project['credits']): ?>
-        <div><?= apply_filters('the_content', $project['credits']) ?></div>
-    <?php endif; ?>
+        <div class="lead"><?= apply_filters('the_content', $project['lead']) ?></div>
 
-    <?php foreach ($project['images'] as $image_id): ?>
-        <?= wp_get_attachment_image($image_id, 'large') ?>
-    <?php endforeach; ?>
-</article>```
+        <?php if (!empty($project['credits'])) : ?>
+            <div class="credits"><?= apply_filters('the_content', $project['credits']) ?></div>
+        <?php endif; ?>
+
+        <?php if (!empty($project['images'])) : ?>
+            <div class="gallery">
+                <?php foreach ($project['images'] as $image) : ?>
+                    <figure class="gallery-item">
+                        <img src="<?= esc_url($image['src']) ?>" alt="<?= esc_attr($image['alt']) ?>" loading="lazy">
+                    </figure>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+    </article>
+</main>```
 
 ## ./frontend/views/teaser/project.php
 ```
@@ -1206,6 +1430,9 @@ $project = $args['data'];
     <span class="label label-title"><span class="number"><?= esc_html($project['number']) ?></span><?= esc_html($project['title']) ?></span>
     <span class="label label-type"><?= esc_html($project['type']) ?></span>
     <span class="label label-date"><?= esc_html($project['date']) ?></span>
+    <?php if (!empty($project['status'])) : ?>
+        <span class="label label-status"><?= esc_html($project['status']) ?></span>
+    <?php endif; ?>
 </a>```
 
 ## ./functions.php
@@ -1225,7 +1452,6 @@ require_once __DIR__ . '/backend/getter/index.php';```
 <html lang="<?php bloginfo('language') ?>">
 <head>
     <meta charset="<?php bloginfo('charset') ?>">
-    <link rel="stylesheet" href="<?= get_template_directory_uri() ?>/frontend/styles/main.css">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title><?php bloginfo('name') ?></title>
     <?php wp_head(); ?>
