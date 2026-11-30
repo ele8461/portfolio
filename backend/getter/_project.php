@@ -56,10 +56,9 @@ function get_project_by_id (int $id): array {
 }
 
 // -> Leichte Variante fürs Thumbnail-Raster
-function get_project_teaser (int $id): array {
+function get_project_teaser (int $id, int $number = 0): array {
     $thumbnail_id = carbon_get_post_meta($id, 'thumbnail');
     $date = (string) carbon_get_post_meta($id, 'date');
-    $number = (int) carbon_get_post_meta($id, 'project-id');
     $types = wp_get_post_terms($id, 'project_category', ['fields' => 'names']);
     $categories = wp_get_post_terms($id, 'main_category', ['fields' => 'slugs']);
     $statuses = wp_get_post_terms($id, 'status_category', ['fields' => 'names']); // NEU
@@ -76,29 +75,51 @@ function get_project_teaser (int $id): array {
     ];
 }
 
-// -> Alle Projekte, sortiert nach Projekt-Nummer.
-//    Optional: nur bestimmte IDs, in der im Backend gewählten Reihenfolge.
-function get_projects (array $ids = []): array {
-    $args = [
+// -> All published project IDs, newest first (by project date).
+//    This order is the single source of truth for the project numbers.
+function get_project_ids_ordered (): array {
+    static $ids = null; // cache per request (Work + Selected Work on the same page)
+    if ($ids !== null) {
+        return $ids;
+    }
+
+    $query = new WP_Query([
         'post_type' => 'project',
         'post_status' => 'publish',
         'posts_per_page' => -1,
         'fields' => 'ids',
-    ];
+        'no_found_rows' => true,
+        'meta_key' => '_date', // Carbon Fields stores Y-m-d, so string sorting works
+        'orderby' => [
+            'meta_value' => 'DESC',
+            'date' => 'DESC', // tie-breaker: same project date -> newer post first
+        ],
+    ]);
+
+    $ids = array_map('intval', $query->posts);
+    return $ids;
+}
+
+// -> Projects for the teaser grids, numbered by their position in the Work list.
+//    Optional: only certain IDs, in the order chosen in the backend (Selected Work).
+function get_projects (array $ids = []): array {
+    $ordered = get_project_ids_ordered();
+    $positions = array_flip($ordered); // id => index (0 = newest)
 
     if (!empty($ids)) {
-        // -> Ausgewählte Projekte: Reihenfolge der Auswahl beibehalten
-        $args['post__in'] = $ids;
-        $args['orderby'] = 'post__in';
+        // -> Keep backend order, drop unpublished/deleted projects
+        $ids = array_values(array_filter(
+            array_map('intval', $ids),
+            fn ($id) => isset($positions[$id])
+        ));
     } else {
-        // -> Alle Projekte: nach Projekt-Nummer
-        $args['meta_key'] = '_project-id'; // Carbon Fields speichert mit Unterstrich-Präfix
-        $args['orderby'] = 'meta_value_num';
-        $args['order'] = 'ASC';
+        $ids = $ordered;
     }
 
-    $query = new WP_Query($args);
-    return array_map('get_project_teaser', $query->posts);
+    return array_map(
+        fn ($id) => get_project_teaser($id, $positions[$id] + 1),
+        $ids
+    );
 }
 
 // -> Filter-Buttons (Taxonomie main_category)

@@ -136,8 +136,10 @@
         }
     }
     & > .grid {
-        column-count: 2;
-        column-gap: var(--gap-teaser);
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: var(--gap-teaser);
+        align-items: start;
     }
 }
 
@@ -147,8 +149,6 @@
     position: relative;
     border: 1px solid var(--color-white);
     padding: 22px 10px;
-    margin-bottom: var(--gap-teaser);
-    break-inside: avoid;
     text-decoration: none;
     color: var(--color-white);
     &[hidden] { display: none; }
@@ -206,7 +206,7 @@
     [data-module="selected_projects"] {
         grid-template-columns: 1fr;
         & > .intro { position: static; }
-        & > .grid { column-count: 1; }
+        & > .grid { grid-template-columns: 1fr; }
     [data-layout="footer"] {
         grid-template-columns: 1fr;
         .footer-inner { grid-column: 1; }

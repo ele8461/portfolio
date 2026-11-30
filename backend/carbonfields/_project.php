@@ -6,9 +6,6 @@ Container::make('post_meta', 'Projekt')
     ->where('post_type', '=', 'project')
     ->add_fields([
         Field::make('text', 'subtitle', 'Untertitel'),
-        Field::make('text', 'project-id', 'Projekt-Nummer')
-            ->set_attribute('type', 'number')
-            ->set_required(true),
         //Media
         Field::make('select', 'media_type', 'Media-Art')
             ->add_options([
