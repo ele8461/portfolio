@@ -279,10 +279,12 @@ html.menu-open { overflow: hidden; }
 
 /* Styling of teaser projects */
 [data-teaser="project"] {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 16 / 9;
     position: relative;
     border: 1px solid var(--color-white);
-    padding: 22px 10px; /* fixed frame: image position never depends on title length */
+    padding: 22px 10px;
     text-decoration: none;
     color: var(--color-white);
     font: var(--font-small);
@@ -290,8 +292,12 @@ html.menu-open { overflow: hidden; }
 
     .image {
         display: block;
+        flex: 1 1 auto;
+        min-height: 0;
         width: 100%;
-        height: auto;
+        height: 100%;
+        object-fit: cover;
+        object-position: center;
     }
 
     .teaser-head {
